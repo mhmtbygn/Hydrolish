@@ -1,0 +1,10 @@
+cff-version: 1.2.0
+message: "If you use this software, please cite it as below."
+title: "Hydrolish"
+type: software
+authors:
+  - name: "Hydrolish developers"
+version: 1.0.0
+date-released: 2026-12-27
+license: MIT
+repository-code: "https://github.com/mhmtbygn/Hydrolish"

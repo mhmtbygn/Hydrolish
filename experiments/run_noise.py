@@ -1,5 +1,7 @@
 """White-noise stress test under condition holdout.
-usage: run_noise.py MODEL CHANNELS MODE SNR[,SNR] NSEEDS   MODEL: hyb_4_5|slopes_1|...|rocket ; MODE: query|matched
+usage: run_noise.py MODEL CHANNELS MODE SNR[,SNR] NSEEDS [linear]   MODEL: hyb_4_5|slopes_1|...|rocket|rocketg ; MODE: query|matched
+rocket: leave-one-window-out ridge penalty; rocketg: penalty selected on clean data by run_rocket_grouped.py.
+linear: the same linear kernel (C = 0.01) in every fold instead of the setting selected on clean data.
 Noise variance = variance of the clean 30-s channel / 10^(SNR/10), separately for
 each channel and recording. Seed s, recording r: numpy default_rng([s, r]).
 query: models fitted on clean windows. matched: noise of the same level on all
@@ -7,13 +9,17 @@ recordings, independent realisations, model and scaling refitted."""
 from common import *
 from hydrolish.rocket import MiniRocketRidge
 model, ch, mode, snrs, ns = sys.argv[1], sys.argv[2], sys.argv[3], [int(s) for s in sys.argv[4].split(",")], int(sys.argv[5])
+fixed = len(sys.argv) > 6 and sys.argv[6] == "linear"
 a = archive(); P = psd05(a); y = a.state; chs = tuple(int(c) - 1 for c in ch)
 var = a.x.astype(np.float64).var(-1)
 folds = protocols.condition_holdout(a)
-if model != "rocket":
+rocket = model.startswith("rocket")
+if not rocket:
     cfg = [tuple(f["config"]) for f in json.load(open(os.path.join(RES, f"svm_{model}_{ch}.json")))["protocols"]["condition"]["folds"]]
+    if fixed: cfg = [("linear", 0.01)] * len(cfg)
     fe = lambda p: features(p, model, chs)
 else:
+    cfg = [f["alpha"] for f in json.load(open(os.path.join(RES, f"rocketg_{ch}_condition_s42.json")))["folds"]] if model == "rocketg" else [None] * 6
     fe = lambda p: 10 * np.log10(p[:, :, list(chs)])
 
 
@@ -29,8 +35,8 @@ def evaluate(Xtr, qs):
     """Correct recordings over the six folds for each query set."""
     n = np.zeros(len(qs), int)
     for i, (_, tr, te) in enumerate(folds):
-        if model == "rocket":
-            m = MiniRocketRidge().fit(Xtr[tr].reshape(-1, *Xtr.shape[2:]), np.repeat(y[tr], 60))
+        if rocket:
+            m = MiniRocketRidge(alpha=cfg[i]).fit(Xtr[tr].reshape(-1, *Xtr.shape[2:]), np.repeat(y[tr], 60))
             for j, q in enumerate(qs):
                 n[j] += int((svm.vote(m.predict(q[te].reshape(-1, *q.shape[2:])).reshape(len(te), 60))[0] == y[te]).sum())
         else:
@@ -50,5 +56,5 @@ for snr in snrs:
         res[snr] = []
         for s in range(ns):
             X = fe(noisy(snr, s)); res[snr] += evaluate(X, [X])
-    print("NOISE", model, ch, mode, snr, f"{np.mean(res[snr]):.1f} +- {np.std(res[snr], ddof=1):.1f}", res[snr], flush=True)
-dump(f"noise_{model}_{ch}_{mode}_{'-'.join(map(str, snrs))}.json", res)
+    print("NOISE", model, ch, mode, snr, "linear" if fixed else "selected", f"{np.mean(res[snr]):.1f} +- {np.std(res[snr], ddof=1):.1f}", res[snr], flush=True)
+dump(f"noise{'lin' if fixed else ''}_{model}_{ch}_{mode}_{'-'.join(map(str, snrs))}.json", res)

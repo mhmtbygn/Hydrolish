@@ -44,3 +44,14 @@ def test_no_recording_on_both_sides():
                 assert not set(fit) & set(val) and not set(val) & set(te) and not set(groups[fit]) & set(groups[val])
             tested += te.tolist()
         assert sorted(tested) == list(range(60))
+
+
+def test_ridge_path_matches_library():
+    from sklearn.linear_model import RidgeClassifier
+    from hydrolish import rocket
+    rng = np.random.default_rng(2)
+    F, Q = rng.normal(size=(60, 200)), rng.normal(size=(40, 200))
+    y = np.repeat(np.arange(5), 12)
+    for alpha, lab in rocket.ridge_path(F, y, Q, alphas=(1.0, 100.0)).items():
+        assert np.array_equal(lab, RidgeClassifier(alpha=alpha).fit(F, y).predict(Q))
+    assert rocket.pick_alpha({0.1: 5, 1.0: 7, 10.0: 7, 100.0: 6}) == 10.0

@@ -1,4 +1,5 @@
-"""1-NN Hydrolish-MR explanation under a stratified random window partition (seed 42, first fold)."""
+"""1-NN Hydrolish-MR explanation under a stratified random window partition (seed 42, first fold).
+Random deletion is repeated 100 times per group with sets of equal size."""
 from common import *
 from sklearn.model_selection import StratifiedKFold
 a = archive(); arc, _ = data.load(sys.argv[1])
@@ -27,12 +28,12 @@ def tab(key, vals, name):
         rng = np.random.default_rng(0)
         dele = 100 * (nn(D(~m))[1] != lab).mean(); only = 100 * (nn(D(m))[1] != lab).mean()
         rnd = []
-        for _ in range(5):
+        for _ in range(100):
             k = np.ones(len(m), bool); k[rng.choice(len(m), m.sum(), replace=False)] = False
             rnd.append(100 * (nn(D(k))[1] != lab).mean())
         net = 100 * G[:, m].sum() / G.sum()
         out.append(dict(level=v, n=int(m.sum()), feature_share=fs, margin_share=share, margin_share_mean=share2, net_share=net, per_feature=float(pos[:, m].sum() / m.sum() / len(Q)),
-                        ratio=share / fs, deleted=dele, random=float(np.mean(rnd)), only=only))
+                        ratio=share / fs, deleted=dele, random=float(np.mean(rnd)), random_sd=float(np.std(rnd, ddof=1)), only=only))
         print(name, {k: (round(x, 3) if isinstance(x, float) else x) for k, x in out[-1].items()}, flush=True)
     return out
 topk = {}

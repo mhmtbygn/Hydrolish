@@ -10,9 +10,8 @@ def assemble(folds):
     lab = np.zeros((60, 60), int)
     for f in folds: lab[f["test"]] = f["labels"]
     return lab
-def rk(p, s=42, ch="12"):
-    f = os.path.join(RES, f"rocket_{ch}_{p}_s{s}.json"); f = f if os.path.exists(f) else os.path.join(RES, f"rocket_{ch}_{p}.json")
-    return assemble(json.load(open(f))["folds"])
+def rk(p, s=42, ch="12"):          # penalty selected by grouped inner recording votes
+    return assemble(json.load(open(os.path.join(RES, f"rocketg_{ch}_{p}_s{s}.json")))["folds"])
 def stats(lab):
     v, s, _ = svm.vote(lab); L, N = y != 3, y == 3
     return dict(ok=int((v == y).sum()), f1=round(f1_score(y, v, average="macro"), 3), mcc=round(matthews_corrcoef(y, v), 3), FA=int((v[N] != 3).sum()), ML=int((v[L] == 3).sum()), windows=round(100 * (lab == y[:, None]).mean(), 2))
@@ -63,4 +62,10 @@ for p in PR[:2]:
         S["clip"][f"{p}_{n}"] = [int(m.sum()), int((v == y)[m].sum()), f1_score(y[m], v[m], average="macro"), int((q == y)[m].sum()), f1_score(y[m], q[m], average="macro")]; print(p, n, S["clip"][f"{p}_{n}"])
     for i in np.flatnonzero(v != y): print("  hyb error", p, a.names[i], "->", data.STATES[v[i]], "share", svm.vote(hy[p])[1][i], "rail", rail[i])
     for i in np.flatnonzero(q != y): print("  rocket error", p, a.names[i], "->", data.STATES[q[i]], "share", svm.vote(rk(p))[1][i])
+print("== omitted leak types, paired")
+om = {n: {(r["omit"], r["cond"], r["rec"]): r for r in json.load(open(os.path.join(RES, f"omitted_{n}_12.json")))["supervised"]} for n in ("hyb_4_5", "slopes_1")}
+S["omitted_paired"] = {}
+for n, m in (("all", None), ("BR", "BR"), ("LO", "LO")):
+    k = [q for q, r in om["hyb_4_5"].items() if r["leak"] and m in (None, r["layout"])]
+    u, v = (np.array([om[z][q]["share"] > .5 for q in k]) for z in ("hyb_4_5", "slopes_1")); S["omitted_paired"][n] = [len(k), int(u.sum()), int(v.sum()), *mcn(u, v)]; print(n, S["omitted_paired"][n])
 dump("summary.json", S)
